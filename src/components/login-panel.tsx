@@ -30,7 +30,7 @@ export function LoginPanel() {
     setBusy(true);
     setError("");
     try {
-      await postJson("/api/auth/login", { password });
+      await postJson("/api/auth/login", { password: password.trim() });
       router.replace(next.startsWith("/") ? next : "/suite");
       router.refresh();
     } catch (err) {
@@ -51,13 +51,13 @@ export function LoginPanel() {
           ? await client.signUp.email({ email, password: neonPassword, name: name || email })
           : await client.signIn.email({ email, password: neonPassword });
       if (result.error) {
-        setError(result.error.message || "Neon Auth rejected the request");
+        setError(result.error.message || "Sign-in failed");
         return;
       }
       router.replace("/suite");
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Neon Auth failed");
+      setError(err instanceof Error ? err.message : "Sign-in failed");
     } finally {
       setBusy(false);
     }
@@ -65,22 +65,13 @@ export function LoginPanel() {
 
   return (
     <div className="main" style={{ width: "min(720px, calc(100% - 2rem))" }}>
-      <p className="kicker">CardCrop Studio</p>
-      <h1 style={{ fontSize: "3rem", margin: "0.2rem 0 0.4rem" }}>Sign in before any paid call.</h1>
-      <p className="muted">
-        Password gate uses APP_PASSWORD. Neon Auth uses the same managed Better Auth the studio
-        exposes at /api/auth when NEON_AUTH_BASE_URL and NEON_AUTH_COOKIE_SECRET are set.
-      </p>
+      <h1 style={{ fontSize: "3rem", margin: "0.2rem 0 0.4rem" }}>CardCrop Studio</h1>
       {error ? <p className="error">{error}</p> : null}
       {options && !options.password && !options.neon ? (
-        <p className="error">
-          Neither gate is configured. Set APP_PASSWORD, or set NEON_AUTH_BASE_URL and a
-          NEON_AUTH_COOKIE_SECRET of at least 32 characters.
-        </p>
+        <p className="error">Sign-in is not available right now.</p>
       ) : null}
       {options?.password ? (
         <form className="panel" onSubmit={passwordLogin} style={{ marginTop: "1rem" }}>
-          <h2 style={{ marginTop: 0 }}>Password gate</h2>
           <label className="field">
             Password
             <input
@@ -98,7 +89,7 @@ export function LoginPanel() {
       ) : null}
       {options?.neon ? (
         <div className="panel" style={{ marginTop: "1rem" }}>
-          <h2 style={{ marginTop: 0 }}>Neon Auth</h2>
+          <h2 style={{ marginTop: 0 }}>Email sign-in</h2>
           <div className="grid-2">
             <label className="field">
               Name (sign up)
