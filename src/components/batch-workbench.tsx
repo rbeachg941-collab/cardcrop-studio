@@ -13,12 +13,13 @@ import {
   loadImageElement,
   paintPaddedCard,
   readImageData,
-  shrinkJpegBase64,
-} from "@/lib/client/image";
+  } from "@/lib/client/image";
 import { postJson } from "@/lib/client/http";
 import { rememberCard } from "@/lib/client/memory";
 import { autoCropCard } from "@/lib/image/detect";
+import { detectCards, rectifyCard } from "@/lib/image/detect-sheet";
 import { processPixels } from "@/lib/image/enhance";
+import { identifyCard } from "@/lib/ocr/identify";
 import type { PriceQuote } from "@/lib/prices";
 
 type BatchItem = {
@@ -63,7 +64,11 @@ async function filesFromZip(file: File): Promise<File[]> {
 export function BatchWorkbench() {
   const [items, setItems] = useState<BatchItem[]>([]);
   const [files, setFiles] = useState<File[]>([]);
-  const [settings, setSettings] = useState<EnhancementSettings>({ ...defaultSettings, visionOcr: false });
+  const [settings, setSettings] = useState<EnhancementSettings>({
+    ...defaultSettings,
+    visionOcr: false,
+    identifyCards: true,
+  });
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
 
@@ -109,7 +114,14 @@ export function BatchWorkbench() {
         const image = await loadImageElement(file);
         const fitted = fitLongEdge(image.naturalWidth, image.naturalHeight, 1800);
         let data = readImageData(image, fitted.width, fitted.height);
-        if (settings.autoCrop) data = autoCropCard(data).image;
+        if (settings.autoCrop) {
+          const detections = await detectCards(data);
+          if (detections.length > 1) {
+            data = rectifyCard(data, detections[0]!);
+          } else {
+            data = (await autoCropCard(data)).image;
+          }
+        }
         const processed = processPixels(data.data, data.width, data.height, settings);
         data = imageDataFromPixels(processed.data, data.width, data.height);
         const painted = paintPaddedCard(canvasFromImageData(data), data.width, data.height);
@@ -119,17 +131,14 @@ export function BatchWorkbench() {
         row.outputWidth = painted.spec.width;
         row.outputHeight = painted.spec.height;
         row.status = "done";
-        if (settings.visionOcr) {
-          const jpeg = await shrinkJpegBase64(painted.canvas, painted.spec.width, painted.spec.height);
-          const ocr = await postJson<{ ok: boolean; identity?: Partial<CardIdentity>; error?: string }>("/api/ocr", {
-            jpeg,
-            engine: "vision",
-          });
-          if (!ocr.ok || !ocr.identity) throw new Error(ocr.error || "OCR failed");
-          row.identity = ocr.identity;
-          const prices = await postJson<PriceQuote>("/api/prices", { identity: ocr.identity });
-          row.soldUrl = prices.ebaySoldUrl;
-          rememberCard({ filename: file.name, identity: ocr.identity, savedAt: Date.now() });
+        if (settings.identifyCards || settings.visionOcr) {
+          const idn = await identifyCard(data, file.name, { vision: settings.visionOcr });
+          row.identity = idn.identity;
+          rememberCard({ filename: file.name, identity: idn.identity, savedAt: Date.now() });
+          if (settings.visionOcr && (idn.identity.player || idn.identity.year || idn.identity.manufacturer)) {
+            const prices = await postJson<PriceQuote>("/api/prices", { identity: idn.identity });
+            row.soldUrl = prices.ebaySoldUrl;
+          }
         }
       } catch (err) {
         row.status = "failed";
@@ -215,11 +224,12 @@ export function BatchWorkbench() {
         <p className="muted">{files.length} file{files.length === 1 ? "" : "s"} queued · {done} finished</p>
       </div>
       <div className="row" style={{ margin: "0.8rem 0" }}>
-        <label className="row"><input type="checkbox" checked={settings.autoCrop} onChange={(event) => setSettings({ ...settings, autoCrop: event.target.checked })} /> Contour crop</label>
+        <label className="row"><input type="checkbox" checked={settings.autoCrop} onChange={(event) => setSettings({ ...settings, autoCrop: event.target.checked })} /> YOLO / sheet detect</label>
         <label className="row"><input type="checkbox" checked={settings.sharpening} onChange={(event) => setSettings({ ...settings, sharpening: event.target.checked })} /> Sharpen</label>
         <label className="row"><input type="checkbox" checked={settings.blemishRemoval} onChange={(event) => setSettings({ ...settings, blemishRemoval: event.target.checked })} /> Blemish</label>
         <label className="row"><input type="checkbox" checked={settings.preserveHolographic} onChange={(event) => setSettings({ ...settings, preserveHolographic: event.target.checked })} /> Keep foil</label>
-        <label className="row"><input type="checkbox" checked={settings.visionOcr} onChange={(event) => setSettings({ ...settings, visionOcr: event.target.checked })} /> xAI OCR + eBay links</label>
+        <label className="row"><input type="checkbox" checked={settings.identifyCards} onChange={(event) => setSettings({ ...settings, identifyCards: event.target.checked })} /> Local OCR</label>
+        <label className="row"><input type="checkbox" checked={settings.visionOcr} onChange={(event) => setSettings({ ...settings, visionOcr: event.target.checked })} /> xAI vision + eBay</label>
         <button className="btn" type="button" disabled={!files.length || !!busy} onClick={() => void run()}>Run batch</button>
         <button className="btn-ghost" type="button" disabled={!done} onClick={csv}>eBay CSV</button>
         <button className="btn-ghost" type="button" disabled={!done} onClick={() => void zipOutputs()}>Download ZIP</button>

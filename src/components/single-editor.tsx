@@ -18,10 +18,12 @@ import {
 import { postJson } from "@/lib/client/http";
 import { rememberCard } from "@/lib/client/memory";
 import { saveCardPng } from "@/lib/client/save";
-import { autoCropCard } from "@/lib/image/detect";
+import { autoCropCard, rotate180 } from "@/lib/image/detect";
 import { processPixels } from "@/lib/image/enhance";
 import { rotateImage } from "@/lib/image/image-ops";
+import { upscaleCard } from "@/lib/image/upscale";
 import { warpPerspective, type Quad } from "@/lib/geometry/perspective";
+import { identifyCard } from "@/lib/ocr/identify";
 import type { PriceQuote } from "@/lib/prices";
 
 function quadFromImage(width: number, height: number): Quad {
@@ -162,11 +164,66 @@ export function SingleEditor() {
             }}
           />
           <div className="row" style={{ marginTop: "0.7rem" }}>
-            <button className="btn" type="button" disabled={!working} onClick={() => working && replace(autoCropCard(working).image)}>Contour crop</button>
+            <button
+              className="btn"
+              type="button"
+              disabled={!working || busy}
+              onClick={() => {
+                if (!working) return;
+                setBusy(true);
+                void autoCropCard(working)
+                  .then((result) => {
+                    replace(result.image);
+                    setNote(result.cropped ? `Cropped with ${result.engine ?? "contour"}` : "Left full-bleed / already card-shaped");
+                  })
+                  .catch((err: Error) => setError(err.message))
+                  .finally(() => setBusy(false));
+              }}
+            >
+              Auto crop (YOLO)
+            </button>
             <button className="btn-ghost" type="button" disabled={!working} onClick={() => working && replace(rotateImage(working, 90))}>Rotate 90°</button>
             <button className="btn-ghost" type="button" disabled={!working} onClick={applyWarp}>Rectify corners</button>
             <button className="btn-ghost" type="button" disabled={!working} onClick={enhance}>Enhance</button>
-            <button className="btn-ghost" type="button" disabled={!working || busy} onClick={() => void readCard()}>Read card</button>
+            <button
+              className="btn-ghost"
+              type="button"
+              disabled={!working || busy}
+              onClick={() => {
+                if (!working) return;
+                setBusy(true);
+                void upscaleCard(working, 2)
+                  .then((result) => {
+                    replace(result.image);
+                    setNote(`Upscale ${result.method} (${result.model}) → ${result.width}×${result.height}`);
+                  })
+                  .catch((err: Error) => setError(err.message))
+                  .finally(() => setBusy(false));
+              }}
+            >
+              Real-ESRGAN
+            </button>
+            <button
+              className="btn-ghost"
+              type="button"
+              disabled={!working || busy}
+              onClick={() => {
+                if (!working) return;
+                setBusy(true);
+                void identifyCard(working, name, { vision: false })
+                  .then((result) => {
+                    if (result.rotated) replace(rotate180(working));
+                    setIdentity(result.identity);
+                    rememberCard({ filename: name, identity: result.identity, savedAt: Date.now() });
+                    setNote(`Local OCR via ${result.identity.engine ?? "ocr"}`);
+                  })
+                  .catch((err: Error) => setError(err.message))
+                  .finally(() => setBusy(false));
+              }}
+            >
+              Local OCR
+            </button>
+            <button className="btn-ghost" type="button" disabled={!working || busy} onClick={() => void readCard()}>xAI vision</button>
             <button className="btn-ghost" type="button" disabled={!identity || busy} onClick={() => void prices()}>Prices</button>
             <button className="btn-ghost" type="button" disabled={!working} onClick={() => void downloadCanvas(padded().canvas, name.replace(/\.[^.]+$/, "") + "-card.png")}>Download 5:7</button>
             <button

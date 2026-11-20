@@ -1,6 +1,6 @@
 import { isResponse, requireUser } from "@/lib/auth/require";
 import { blobConfigured } from "@/lib/blob";
-import { databaseUrl, getSql } from "@/lib/db";
+import { dbSource, getSql } from "@/lib/db";
 import { neonAuthConfigured } from "@/lib/auth/neon";
 import { passwordConfigured } from "@/lib/auth/password";
 import { envSet, inferenceEndpoint } from "@/lib/server/config";
@@ -8,7 +8,7 @@ import { envSet, inferenceEndpoint } from "@/lib/server/config";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-type Status = "connected" | "disconnected" | "error";
+type Status = "connected" | "disconnected" | "error" | "pglite";
 
 async function probe(url: string, init: RequestInit = {}): Promise<Status> {
   try {
@@ -39,14 +39,12 @@ export async function GET() {
     cloudflare: "disconnected",
   };
 
-  if (databaseUrl()) {
-    try {
-      const sql = getSql();
-      await sql`select 1 as ok`;
-      statuses.neon = "connected";
-    } catch {
-      statuses.neon = "error";
-    }
+  try {
+    const sql = await getSql();
+    await sql`select 1 as ok`;
+    statuses.neon = dbSource === "neon" ? "connected" : "pglite";
+  } catch {
+    statuses.neon = "error";
   }
 
   if (envSet("SLACK_BOT_TOKEN")) {

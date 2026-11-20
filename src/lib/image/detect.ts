@@ -4,6 +4,7 @@
  */
 
 import type { CropEngine } from "@/lib/cards/types";
+import { yoloCropCard } from "@/lib/image/yolo";
 
 export type { CropEngine };
 
@@ -168,15 +169,24 @@ export function contourCropCard(src: ImageData): CropResult {
   return { image: out, cropped: true, engine: "contour" };
 }
 
-export function autoCropCard(src: ImageData): CropResult {
+export async function autoCropCard(src: ImageData): Promise<CropResult> {
   if (src.width < 64 || src.height < 64) {
     return { image: src, cropped: false, engine: null };
   }
+  const aspect = src.width / src.height;
+  // 2.5×3.5 card ratio ≈ 0.71 / 1.40. Skip YOLO on scans that are already a card
+  // so the nameplate is not cropped as a "tv" / "book" inset.
+  const alreadyCard =
+    (aspect >= 0.60 && aspect <= 0.82) || (aspect >= 1.22 && aspect <= 1.67);
   if (looksFullBleed(src)) {
     return { image: src, cropped: false, engine: null };
   }
-  // Contour crop is the detector that runs without the YOLO ONNX weights.
-  // Those weights stay in the CardEnhance repo (public/models, ~10MB+) and are
-  // not bundled here. Full-bleed scans are left untouched, matching detect.ts.
+  if (alreadyCard) {
+    return contourCropCard(src);
+  }
+  const yolo = await yoloCropCard(src);
+  if (yolo.cropped) {
+    return { image: yolo.image, cropped: true, engine: yolo.engine ?? "yolo26" };
+  }
   return contourCropCard(src);
 }
