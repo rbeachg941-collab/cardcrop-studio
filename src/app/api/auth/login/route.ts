@@ -23,7 +23,7 @@ export async function POST(request: Request) {
   } catch {
     return NextResponse.json({ error: "Expected JSON" }, { status: 400 });
   }
-  const password = typeof body.password === "string" ? body.password : "";
+  const password = typeof body.password === "string" ? body.password.trim() : "";
   const expected = process.env.APP_PASSWORD!.trim();
   if (!password || !(await passwordsMatch(password, expected))) {
     return NextResponse.json({ error: "Incorrect password" }, { status: 401 });
