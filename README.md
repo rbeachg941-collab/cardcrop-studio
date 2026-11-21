@@ -55,6 +55,8 @@ Names only are listed in `.env.example`. Values stay in the host, never in git.
 | `REPLICATE_API_TOKEN` | Upscale and image generation | Card-Enhancer `Settings.REPLICATE_API_TOKEN` |
 | `REPLICATE_UPSCALE_MODEL` | Optional; default `nightmareai/real-esrgan` | This app, token from Card-Enhancer |
 | `REPLICATE_IMAGE_MODEL` | Optional; default `black-forest-labs/flux-schnell` | This app, token from Card-Enhancer |
+| `RUNPOD_API_KEY` | Runpod Serverless API key (restricted to the enhance endpoint) | Runpod console → Settings → API Keys |
+| `RUNPOD_ENDPOINT_ID` | Queue endpoint running [cardcrop-runpod-worker](https://github.com/rbeachg941-collab/cardcrop-runpod-worker) | Runpod Serverless |
 | `XAI_API_KEY` | Vision OCR, assistant, image generate/edit | CardEnhance |
 | `XAI_MODEL` | Optional chat/vision model; default `grok-4.5` | CardEnhance hard-coded `grok-4.5` |
 | `XAI_IMAGE_MODEL` | Optional; default `grok-imagine-image-2.0` | xAI images API |
@@ -67,6 +69,16 @@ Names only are listed in `.env.example`. Values stay in the host, never in git.
 | `SLACK_BOT_TOKEN`, `SLACK_CHANNEL` | Batch notify | CardEnhance |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Batch notify | CardEnhance |
 | `CLOUDFLARE_TUNNEL_URL`, `CLOUDFLARE_TUNNEL_TOKEN` | Price-page fetch tunnel | CardEnhance |
+
+## Runpod GPU upscale
+
+`POST /api/runpod/enhance` takes `{ imageBase64, scale: 2 | 4, outputFormat, maxOutputLongEdge }`,
+submits a `/run` job to `RUNPOD_ENDPOINT_ID`, and returns `202 { jobId }`. The browser polls
+`GET /api/runpod/status/:jobId` until `COMPLETED`; the result comes back as a Vercel Blob URL when
+`BLOB_READ_WRITE_TOKEN` is set, otherwise inline base64. Both routes sit behind the session gate
+(401 without a session) and return `503 Runpod not configured` until both env vars exist. The worker
+(Real-ESRGAN x2plus / x4plus via spandrel, weights baked at build) lives in
+`rbeachg941-collab/cardcrop-runpod-worker` and deploys with Runpod's GitHub integration.
 
 ## What was not ported
 
