@@ -75,5 +75,7 @@ export const config = {
     "/api/connectors",
     "/api/notify",
     "/api/images",
+    "/api/runpod",
+    "/api/runpod/:path*",
   ],
 };
