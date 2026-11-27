@@ -65,6 +65,27 @@ def _contains_phrase(haystack: str, phrase: str) -> bool:
     return re.search(rf"(?<![A-Z0-9]){re.escape(phrase)}(?![A-Z0-9])", haystack) is not None
 
 
+_CONFUSABLE = str.maketrans({"0": "O", "1": "I", "5": "S"})
+
+
+def _letters(text: str) -> str:
+    return re.sub(r"[^A-Z]", "", text.upper().translate(_CONFUSABLE))
+
+
+def _match_strength(joined: str, line_letters: list[str], key: str) -> float:
+    """1.0 for an exact phrase; lower when OCR dropped spaces or read O as 0 ("2024T0PPS", "SELECTWWE")."""
+    if _contains_phrase(joined, key):
+        return 1.0
+    compact = _letters(key)
+    if len(compact) >= 5:
+        return 0.85 if any(compact in letters for letters in line_letters) else 0.0
+    if len(compact) >= 3 and any(
+        len(letters) > len(compact) and (letters.startswith(compact) or letters.endswith(compact)) for letters in line_letters
+    ):
+        return 0.7
+    return 0.0
+
+
 _WRESTLER_KEYS: list[tuple[str, str]] = []
 for _canonical, _aliases in WRESTLERS.items():
     for _name in [_canonical, *_aliases]:
@@ -166,6 +187,7 @@ def parse_card(front: list[Line], back: list[Line] | None = None) -> CardFields:
     lines = front + back
     upper = [_norm(line.text) for line in lines]
     joined = " | ".join(upper)
+    line_letters = [_letters(text) for text in upper]
     result = CardFields()
 
     wrestler = match_wrestler(front) or match_wrestler(back)
@@ -175,19 +197,22 @@ def parse_card(front: list[Line], back: list[Line] | None = None) -> CardFields:
         result.set("wrestler", wrestler.value, wrestler.confidence, wrestler.evidence)
 
     for canonical, keys in PROMOTIONS.items():
-        hits = sum(1 for key in keys if _contains_phrase(joined, key))
+        strengths = [_match_strength(joined, line_letters, key) for key in keys]
+        hits = [value for value in strengths if value]
         if hits:
-            result.set("promotion", canonical, min(0.95, 0.6 + 0.15 * hits), canonical)
+            result.set("promotion", canonical, min(0.95, 0.6 + 0.15 * len(hits)) * max(hits), canonical)
 
     for canonical, keys in MANUFACTURERS.items():
-        if any(_contains_phrase(joined, key) for key in keys):
-            result.set("manufacturer", canonical, 0.85, canonical)
+        strength = max(_match_strength(joined, line_letters, key) for key in keys)
+        if strength:
+            result.set("manufacturer", canonical, 0.85 * strength, canonical)
 
     for name, maker, keys in SETS:
         for key in keys:
-            if _contains_phrase(joined, key):
+            strength = _match_strength(joined, line_letters, key)
+            if strength:
                 specificity = len(key) / 20
-                confidence = min(0.9, 0.45 + specificity + (0.15 if result.value("manufacturer") == maker else 0))
+                confidence = strength * min(0.9, 0.45 + specificity + (0.15 if result.value("manufacturer") == maker else 0))
                 result.set("set", name, confidence, key)
                 if result.value("manufacturer") is None:
                     result.set("manufacturer", maker, confidence * 0.8, key)

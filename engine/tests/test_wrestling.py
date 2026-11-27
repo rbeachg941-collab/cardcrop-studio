@@ -143,3 +143,24 @@ def test_summary_prefers_sold_median_and_charm_prices():
     assert summary["basis"] == "median of sold comparables"
     assert charm_price(12.99) == 12.99
     assert charm_price(0.4) == 0.99
+
+
+def test_ocr_without_spaces_and_zero_for_o_still_identifies_the_card():
+    lines = [
+        Line("2024T0PPS", 0.95, 30, 10),
+        Line("CHROMEWWE", 0.95, 30, 50),
+        Line("CODYRHODES", 0.95, 60, 500),
+        Line("NO.45", 0.9, 25, 620),
+    ]
+    fields = parse_card(lines).to_json()["values"]
+    assert fields["wrestler"] == "Cody Rhodes"
+    assert fields["manufacturer"] == "Topps"
+    assert fields["set"] == "Topps Chrome WWE"
+    assert fields["promotion"] == "WWE"
+    assert fields["year"] == 2024
+    assert fields["card_number"] == "45"
+
+
+def test_compact_matching_does_not_invent_brands_inside_words():
+    fields = parse_card([Line("STEVE AUSTIN", 0.95, 60, 500), Line("THE TEXAS RATTLESNAKE", 0.9, 25, 560)]).to_json()["values"]
+    assert "manufacturer" not in fields and "set" not in fields
