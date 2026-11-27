@@ -182,12 +182,7 @@ def health() -> dict[str, Any]:
     }
 
 
-@app.post("/v1/batches", dependencies=[Auth])
-async def create_batch(
-    files: list[UploadFile] = File(...),
-    name: str = Form(""),
-    pairing: Literal["none", "alternate"] = Form("none"),
-) -> dict[str, Any]:
+async def _read_uploads(files: list[UploadFile], pairing: str) -> list[tuple[str, bytes]]:
     cfg = get_settings()
     if not files:
         raise HTTPException(400, "attach at least one image")
@@ -199,18 +194,21 @@ async def create_batch(
         if len(data) > cfg.max_upload_bytes:
             raise HTTPException(413, f"{upload.filename} is larger than {cfg.max_upload_bytes} bytes")
         payloads.append((upload.filename or "upload", data))
+    return payloads
 
+
+def _ingest(batch_id: str, payloads: list[tuple[str, bytes]], pairing: str) -> dict[str, Any]:
     with session_scope() as session:
-        batch = Batch(name=name.strip() or f"Batch {utcnow():%Y-%m-%d %H:%M}", pairing=pairing, total=len(payloads))
-        session.add(batch)
-        session.flush()
+        batch = session.get(Batch, batch_id)
+        if batch is None:
+            raise HTTPException(404, "batch not found")
         originals = []
         for filename, data in payloads:
             try:
                 originals.append(store_bytes(session, "original", data, filename).asset)
             except ValueError as error:
                 raise HTTPException(415, f"{filename}: {error}") from error
-        batch_id = batch.id
+        batch.total += len(payloads)
         asset_ids = [a.id for a in originals]
 
     pairs = (
@@ -223,6 +221,37 @@ async def create_batch(
         batch = session.get(Batch, batch_id)
         assert batch is not None
         return {**batch_progress(session, batch), "job_ids": job_ids, "original_ids": asset_ids}
+
+
+@app.post("/v1/batches", dependencies=[Auth])
+async def create_batch(
+    files: list[UploadFile] = File(default=[]),
+    name: str = Form(""),
+    pairing: Literal["none", "alternate"] = Form("none"),
+) -> dict[str, Any]:
+    """Create a batch. Files are optional so large uploads can follow one photo (or pair) at a time."""
+    payloads = await _read_uploads(files, pairing) if files else []
+    with session_scope() as session:
+        batch = Batch(name=name.strip() or f"Batch {utcnow():%Y-%m-%d %H:%M}", pairing=pairing, total=0)
+        session.add(batch)
+        session.flush()
+        batch_id = batch.id
+    if not payloads:
+        with session_scope() as session:
+            batch = session.get(Batch, batch_id)
+            assert batch is not None
+            return {**batch_progress(session, batch), "job_ids": [], "original_ids": []}
+    return _ingest(batch_id, payloads, pairing)
+
+
+@app.post("/v1/batches/{batch_id}/photos", dependencies=[Auth])
+async def add_photos(batch_id: str, files: list[UploadFile] = File(...)) -> dict[str, Any]:
+    with session_scope() as session:
+        batch = session.get(Batch, batch_id)
+        if batch is None:
+            raise HTTPException(404, "batch not found")
+        pairing = batch.pairing
+    return _ingest(batch_id, await _read_uploads(files, pairing), pairing)
 
 
 @app.get("/v1/batches", dependencies=[Auth])
@@ -406,9 +435,10 @@ def patch_item(item_id: str, patch: ItemPatch) -> dict[str, Any]:
 @app.post("/v1/inventory/{item_id}/comps", dependencies=[Auth])
 def refresh_comps(item_id: str) -> dict[str, Any]:
     with session_scope() as session:
-        if session.get(InventoryItem, item_id) is None:
+        item = session.get(InventoryItem, item_id)
+        if item is None:
             raise HTTPException(404, "item not found")
-        batch_id = session.get(InventoryItem, item_id).batch_id  # type: ignore[union-attr]
+        batch_id = item.batch_id
     return {"job_id": enqueue("comps", {"item_id": item_id}, batch_id=batch_id, priority=50)}
 
 

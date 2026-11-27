@@ -165,10 +165,7 @@ def test_photo_to_published_ebay_listing(fake_ebay):
 
         edited = api.patch(f"/v1/listings/{listing['id']}", json={"price": 11.5, "title": listing["title"]}).json()
         assert edited["status"] == "draft"
-        if full["qc"]["status"] == "fail":
-            approved = api.post(f"/v1/listings/{listing['id']}/approve", params={"override_qc": True})
-        else:
-            approved = api.post(f"/v1/listings/{listing['id']}/approve")
+        approved = api.post(f"/v1/listings/{listing['id']}/approve")
         assert approved.status_code == 200, approved.text
         queued = api.post(f"/v1/listings/{listing['id']}/publish")
         assert queued.status_code == 200
@@ -213,6 +210,21 @@ def test_front_back_pairing_makes_one_item(fake_ebay):
         assert len(items) == 1
         assert items[0]["back_image_id"] and items[0]["back_original_id"] == batch["original_ids"][1]
         assert items[0]["fields"]["year"] == 2023
+
+
+def test_photos_can_be_added_one_request_at_a_time():
+    photo = encode_jpeg(place_on_background(card_face(WRESTLER_CARD), TILTED))
+    other = encode_jpeg(place_on_background(card_face(WRESTLER_CARD, color=(40, 90, 160)), TILTED, seed=4))
+    with TestClient(app) as api:
+        batch = api.post("/v1/batches", data={"name": "Phone dump", "pairing": "alternate"}).json()
+        assert batch["photos"] == 0 and batch["status"] == "queued"
+        url = f"/v1/batches/{batch['id']}/photos"
+        assert api.post(url, files=[("files", ("a.jpg", photo, "image/jpeg"))]).status_code == 400
+        added = api.post(url, files=[("files", ("a.jpg", photo, "image/jpeg")), ("files", ("b.jpg", other, "image/jpeg"))]).json()
+        assert added["photos"] == 2 and len(added["job_ids"]) == 1
+        assert api.post("/v1/batches/missing/photos", files=[("files", ("a.jpg", photo, "image/jpeg"))]).status_code == 404
+        drain()
+        assert api.get(f"/v1/batches/{batch['id']}").json()["items"] == 1
 
 
 def test_publish_failure_is_recorded_and_not_retried(fake_ebay):
