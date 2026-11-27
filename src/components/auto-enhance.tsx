@@ -14,7 +14,7 @@ import {
   readImageData,
   shrinkJpegBase64,
 } from "@/lib/client/image";
-import { postJson } from "@/lib/client/http";
+import { getJson, postJson } from "@/lib/client/http";
 import { rememberCard } from "@/lib/client/memory";
 import { saveCardPng } from "@/lib/client/save";
 import { autoCropCard } from "@/lib/image/detect";
@@ -23,6 +23,38 @@ import { runAdaptiveCardPipeline } from "@/lib/pipeline/adaptiveCardPipeline";
 import type { CardIdentity } from "@/lib/cards/types";
 
 type Audit = Awaited<ReturnType<typeof runAdaptiveCardPipeline>>["audit"];
+
+type RunpodStatus = {
+  jobId: string;
+  status: string;
+  error?: string;
+  url?: string;
+  base64?: string;
+  contentType?: string;
+  width?: number;
+  height?: number;
+  model?: string;
+  device?: string;
+  seconds?: number;
+};
+
+const RUNPOD_POLL_MS = 2_000;
+const RUNPOD_DEADLINE_MS = 8 * 60_000;
+
+async function canvasToJpegBase64(canvas: HTMLCanvasElement, maxChars: number): Promise<string> {
+  for (const quality of [0.95, 0.9, 0.85, 0.78]) {
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
+    if (!blob) throw new Error("Could not encode JPEG");
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    let binary = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) {
+      binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    }
+    const encoded = btoa(binary);
+    if (encoded.length <= maxChars) return encoded;
+  }
+  throw new Error("Scan is too large to send to Runpod even at JPEG quality 0.78");
+}
 
 export function AutoEnhance() {
   const [name, setName] = useState("card");
@@ -33,6 +65,7 @@ export function AutoEnhance() {
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState("");
   const [scale, setScale] = useState(1);
+  const [runpodScale, setRunpodScale] = useState<2 | 4>(4);
 
   async function onFile(file: File) {
     setError("");
@@ -154,6 +187,46 @@ export function AutoEnhance() {
     }
   }
 
+  async function runpodUpscale() {
+    if (!working) return;
+    setBusy("Sending the scan to the Runpod GPU worker…");
+    setError("");
+    setNote("");
+    try {
+      const imageBase64 = await canvasToJpegBase64(canvasFromImageData(working), 3_900_000);
+      const submitted = await postJson<{ jobId: string; status: string }>("/api/runpod/enhance", {
+        imageBase64,
+        scale: runpodScale,
+        outputFormat: "jpeg",
+        maxOutputLongEdge: 3072,
+      });
+      const started = Date.now();
+      let result: RunpodStatus = { jobId: submitted.jobId, status: submitted.status };
+      while (result.status !== "COMPLETED") {
+        if (Date.now() - started > RUNPOD_DEADLINE_MS) {
+          throw new Error(`Runpod job ${submitted.jobId} is still ${result.status} after 8 minutes`);
+        }
+        setBusy(
+          `Runpod job ${result.status === "IN_QUEUE" ? "queued (a cold GPU worker can take a minute)" : "running"}… ${Math.round((Date.now() - started) / 1000)}s`,
+        );
+        await new Promise((resolve) => setTimeout(resolve, RUNPOD_POLL_MS));
+        result = await getJson<RunpodStatus>(`/api/runpod/status/${encodeURIComponent(submitted.jobId)}`);
+      }
+      const source = result.url
+        ? await (await fetch(result.url)).blob()
+        : await (await fetch(`data:${result.contentType ?? "image/jpeg"};base64,${result.base64}`)).blob();
+      const image = await loadImageElement(source);
+      setWorking(readImageData(image, image.naturalWidth, image.naturalHeight));
+      setNote(
+        `${result.model ?? "Real-ESRGAN"} on ${result.device ?? "Runpod GPU"}: ${result.width}×${result.height} in ${result.seconds ?? "?"}s.`,
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Runpod upscale failed");
+    } finally {
+      setBusy("");
+    }
+  }
+
   async function gpuRestore() {
     if (!working) return;
     setBusy("Sending the scan to the GPU restore proxy…");
@@ -212,8 +285,8 @@ export function AutoEnhance() {
       <p className="kicker">AI Card Auto-Enhancer</p>
       <h1>Deskew, clean, then pad.</h1>
       <p className="muted">
-        The adaptive pipeline from cardenhance-v3 runs in the browser. Replicate upscale and the GPU
-        restore proxy run only when you ask, and only with a session.
+        The adaptive pipeline from cardenhance-v3 runs in the browser. Replicate upscale, Runpod
+        Real-ESRGAN, and the GPU restore proxy run only when you ask, and only with a session.
       </p>
       {error ? <p className="error">{error}</p> : null}
       {busy ? <p className="ok">{busy}</p> : null}
@@ -247,6 +320,16 @@ export function AutoEnhance() {
             <button className="btn-ghost" type="button" disabled={!working || !!busy} onClick={() => void readCard()}>Read card</button>
             <button className="btn-ghost" type="button" disabled={!working || !!busy} onClick={() => void localUpscale()}>Real-ESRGAN</button>
             <button className="btn-ghost" type="button" disabled={!working || !!busy} onClick={() => void upscale()}>Replicate 2×</button>
+            <button className="btn-ghost" type="button" disabled={!working || !!busy} onClick={() => void runpodUpscale()}>Runpod GPU {runpodScale}×</button>
+            <select
+              aria-label="Runpod upscale factor"
+              value={runpodScale}
+              disabled={!!busy}
+              onChange={(event) => setRunpodScale(event.target.value === "2" ? 2 : 4)}
+            >
+              <option value="4">4×</option>
+              <option value="2">2×</option>
+            </select>
             <button className="btn-ghost" type="button" disabled={!working || !!busy} onClick={() => void gpuRestore()}>GPU restore</button>
             <button className="btn-ghost" type="button" disabled={!working || !!busy} onClick={() => void exportPng()}>Download 5:7</button>
             <button className="btn-ghost" type="button" disabled={!working || !!busy} onClick={() => void save()}>Save</button>

@@ -4,6 +4,7 @@ import { dbSource, getSql } from "@/lib/db";
 import { neonAuthConfigured } from "@/lib/auth/neon";
 import { passwordConfigured } from "@/lib/auth/password";
 import { envSet, inferenceEndpoint } from "@/lib/server/config";
+import { endpointHealth, runpodConfig } from "@/lib/runpod";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -28,6 +29,7 @@ export async function GET() {
     neonAuth: neonAuthConfigured() ? "connected" : "disconnected",
     xai: envSet("XAI_API_KEY") ? "connected" : "disconnected",
     replicate: envSet("REPLICATE_API_TOKEN") ? "connected" : "disconnected",
+    runpod: "disconnected",
     blob: blobConfigured() ? "connected" : "disconnected",
     neon: "disconnected",
     restoration: inferenceEndpoint("health") ? "connected" : "disconnected",
@@ -38,6 +40,9 @@ export async function GET() {
     ebay: "disconnected",
     cloudflare: "disconnected",
   };
+
+  const runpod = runpodConfig();
+  if (runpod) statuses.runpod = (await endpointHealth(runpod)) ? "connected" : "error";
 
   try {
     const sql = await getSql();

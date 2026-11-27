@@ -42,18 +42,41 @@ Reference scans locked by `npm test`:
 
 Names only in `.env.example`.
 
-| Variable | Source |
-| --- | --- |
-| `APP_PASSWORD`, `SESSION_SECRET` | This app |
-| `NEON_AUTH_BASE_URL`, `NEON_AUTH_COOKIE_SECRET` | Neon Auth (not in the public v3 tree; wired from the current Neon Auth Next SDK) |
-| `DATABASE_URL` | CardEnhance. When unset, PGLite is used (same fallback CardEnhance uses) |
-| `BLOB_READ_WRITE_TOKEN` | Vercel Blob image store |
-| `REPLICATE_API_TOKEN`, `REPLICATE_UPSCALE_MODEL`, `REPLICATE_IMAGE_MODEL` | Card-Enhancer token + optional model overrides |
-| `XAI_API_KEY`, `XAI_MODEL`, `XAI_IMAGE_MODEL`, `ENABLE_VISION` | CardEnhance / xAI |
-| `RESTORATION_API_URL`, `RESTORATION_API_KEY`, `MAX_IMAGE_BYTES` | cardenhance-v3 |
-| `HF_TOKEN`, `HUGGINGFACE_HUB_TOKEN`, `HF_SPACE_URL` | CardEnhance PaddleOCR-VL |
-| `SLACK_BOT_TOKEN`, `SLACK_CHANNEL`, `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | CardEnhance |
-| `CLOUDFLARE_TUNNEL_URL`, `CLOUDFLARE_TUNNEL_TOKEN` | CardEnhance price tunnel |
+| Variable | Used for | Source project |
+| --- | --- | --- |
+| `APP_PASSWORD` | Password gate | This app (allowed alternative to Neon Auth) |
+| `SESSION_SECRET` | Optional HMAC key; falls back to `APP_PASSWORD` | This app |
+| `NEON_AUTH_BASE_URL` | Managed Neon Auth | Neon Auth (the v3 repo does not currently ship it) |
+| `NEON_AUTH_COOKIE_SECRET` | Neon Auth cookie secret, 32+ characters | Neon Auth |
+| `DATABASE_URL` | Neon Postgres library and batches | CardEnhance |
+| `BLOB_READ_WRITE_TOKEN` | Vercel Blob image storage | Requested unified store (not present in the public v3 tree) |
+| `REPLICATE_API_TOKEN` | Upscale and image generation | Card-Enhancer `Settings.REPLICATE_API_TOKEN` |
+| `REPLICATE_UPSCALE_MODEL` | Optional; default `nightmareai/real-esrgan` | This app, token from Card-Enhancer |
+| `REPLICATE_IMAGE_MODEL` | Optional; default `black-forest-labs/flux-schnell` | This app, token from Card-Enhancer |
+| `RUNPOD_API_KEY` | Runpod Serverless API key (restricted to the enhance endpoint) | Runpod console → Settings → API Keys |
+| `RUNPOD_ENDPOINT_ID` | Queue endpoint running [cardcrop-runpod-worker](https://github.com/rbeachg941-collab/cardcrop-runpod-worker) | Runpod Serverless |
+| `XAI_API_KEY` | Vision OCR, assistant, image generate/edit | CardEnhance |
+| `XAI_MODEL` | Optional chat/vision model; default `grok-4.5` | CardEnhance hard-coded `grok-4.5` |
+| `XAI_IMAGE_MODEL` | Optional; default `grok-imagine-image-2.0` | xAI images API |
+| `ENABLE_VISION` | Set `false` to refuse vision OCR | CardEnhance |
+| `RESTORATION_API_URL` | GPU restore proxy base URL | cardenhance-v3 |
+| `RESTORATION_API_KEY` | Bearer token for that proxy | cardenhance-v3 |
+| `MAX_IMAGE_BYTES` | Restore upload cap, max 4000000 | cardenhance-v3 |
+| `HF_TOKEN` / `HUGGINGFACE_HUB_TOKEN` | PaddleOCR-VL | CardEnhance |
+| `HF_SPACE_URL` | Optional Paddle space | CardEnhance |
+| `SLACK_BOT_TOKEN`, `SLACK_CHANNEL` | Batch notify | CardEnhance |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | Batch notify | CardEnhance |
+| `CLOUDFLARE_TUNNEL_URL`, `CLOUDFLARE_TUNNEL_TOKEN` | Price-page fetch tunnel | CardEnhance |
+
+## Runpod GPU upscale
+
+`POST /api/runpod/enhance` takes `{ imageBase64, scale: 2 | 4, outputFormat, maxOutputLongEdge }`,
+submits a `/run` job to `RUNPOD_ENDPOINT_ID`, and returns `202 { jobId }`. The browser polls
+`GET /api/runpod/status/:jobId` until `COMPLETED`; the result comes back as a Vercel Blob URL when
+`BLOB_READ_WRITE_TOKEN` is set, otherwise inline base64. Both routes sit behind the session gate
+(401 without a session) and return `503 Runpod not configured` until both env vars exist. The worker
+(Real-ESRGAN x2plus / x4plus via spandrel, weights baked at build) lives in
+`rbeachg941-collab/cardcrop-runpod-worker` and deploys with Runpod's GitHub integration.
 
 ## Ported from the sources
 

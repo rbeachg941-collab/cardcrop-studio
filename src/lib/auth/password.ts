@@ -25,8 +25,8 @@ function safeEqual(a: string, b: string): boolean {
 
 export async function passwordsMatch(supplied: string, expected: string): Promise<boolean> {
   const { createHash } = await import("node:crypto");
-  const a = createHash("sha256").update(supplied).digest();
-  const b = createHash("sha256").update(expected).digest();
+  const a = createHash("sha256").update(supplied.trim()).digest();
+  const b = createHash("sha256").update(expected.trim()).digest();
   return timingSafeEqual(a, b);
 }
 
