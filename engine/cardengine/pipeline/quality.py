@@ -89,7 +89,13 @@ def assess(rectified: np.ndarray, enhanced: np.ndarray, detection: Detection) ->
         if detection.agreement is not None:
             agree = "pass" if detection.agreement >= 0.8 or detection.confidence >= 0.8 else "review"
             checks.append(
-                Check("detector_agreement", detection.agreement, agree, f"OpenCV and YOLO outlines overlap {detection.agreement:.0%}")
+                Check(
+                    "detector_agreement",
+                    detection.agreement,
+                    agree,
+                    f"OpenCV and YOLO outlines overlap {detection.agreement:.0%}"
+                    + ("; kept the confident card-shaped outline" if agree == "pass" and detection.agreement < 0.8 else ""),
+                )
             )
 
     aspect_error = float(info["aspect_error"])

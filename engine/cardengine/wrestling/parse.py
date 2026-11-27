@@ -156,7 +156,7 @@ def guess_name(lines: list[Line]) -> Field | None:
 YEAR_RE = re.compile(r"(?<!\d)(19[5-9]\d|20[0-4]\d)(?!\d)")
 COPYRIGHT_RE = re.compile(r"(?:©|\(C\)|COPYRIGHT|\bC\b)\s*(19[5-9]\d|20[0-4]\d)")
 SERIAL_RE = re.compile(r"(?<![\d/.])(\d{1,4})\s?/\s?(\d{1,4})(?![\d/.])")
-CARD_NO_RE = re.compile(r"(?:^|[\s(])(?:NO\.?|#)\s?([A-Z]{0,4}-?\d{1,4}[A-Z]?)\b")
+CARD_NO_RE = re.compile(r"(?:^|[\s(])(?:N[O0]\.?|#)\s?([A-Z]{0,4}-?\d{1,4}[A-Z]?)(?:RC)?\b")
 CODE_RE = re.compile(r"(?<![A-Z0-9-])([A-Z]{1,4}-[A-Z]{1,5}\d{0,3}|[A-Z]{1,4}-\d{1,4})(?![A-Z0-9-])")
 GRADE_RE = re.compile(
     r"\b(GEM\s?MT|GEM\s?MINT|PRISTINE|BLACK\s?LABEL|MINT\+?|NM-MT\+?|NM\+?|EX-MT\+?|EX\+?|VG-EX\+?|VG\+?|GOOD|FAIR|POOR|AUTHENTIC)\s*(10|9\.5|9|8\.5|8|7\.5|7|6\.5|6|5\.5|5|4\.5|4|3\.5|3|2\.5|2|1\.5|1)?\b"

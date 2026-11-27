@@ -164,3 +164,9 @@ def test_ocr_without_spaces_and_zero_for_o_still_identifies_the_card():
 def test_compact_matching_does_not_invent_brands_inside_words():
     fields = parse_card([Line("STEVE AUSTIN", 0.95, 60, 500), Line("THE TEXAS RATTLESNAKE", 0.9, 25, 560)]).to_json()["values"]
     assert "manufacturer" not in fields and "set" not in fields
+
+
+@pytest.mark.parametrize("text", ["N0.12 RC", "NO.12RC", "NO. 12", "#12"])
+def test_card_number_survives_common_ocr_slips(text):
+    fields = parse_card([Line("ROMAN REIGNS", 0.95, 60, 500), Line(text, 0.9, 25, 620)]).to_json()["values"]
+    assert fields["card_number"] == "12"
