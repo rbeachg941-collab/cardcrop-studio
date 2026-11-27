@@ -204,6 +204,7 @@ textarea { min-height: 7rem; resize: vertical; }
   white-space: nowrap;
   text-transform: capitalize;
 }
+.badge.plain { text-transform: none; }
 .badge.pass { background: var(--chart); color: var(--ink); border-color: transparent; }
 .badge.review { background: var(--gold); color: var(--ink); border-color: transparent; }
 .badge.fail { background: var(--danger); color: var(--ink); border-color: transparent; }

@@ -56,7 +56,11 @@ export function Intake({ onOpenItem }: { onOpenItem: (id: string) => void }) {
 
   function choose(list: FileList | null) {
     if (!list) return;
-    setFiles(naturalSort(Array.from(list).filter((file) => file.type.startsWith("image/") || IMAGE.test(file.name))));
+    const picked = Array.from(list).filter((file) => file.type.startsWith("image/") || IMAGE.test(file.name));
+    setFiles((current) => {
+      const seen = new Set(current.map((file) => `${file.name}:${file.size}`));
+      return naturalSort([...current, ...picked.filter((file) => !seen.has(`${file.name}:${file.size}`))]);
+    });
   }
 
   async function submit() {
@@ -136,11 +140,26 @@ export function Intake({ onOpenItem }: { onOpenItem: (id: string) => void }) {
             choose(event.dataTransfer.files);
           }}
         >
-          <input type="file" accept="image/*" multiple onChange={(event) => choose(event.target.files)} style={{ display: "block" }} />
+          <input
+            type="file"
+            accept="image/*"
+            multiple
+            onChange={(event) => {
+              choose(event.target.files);
+              event.target.value = "";
+            }}
+            style={{ display: "block" }}
+          />
           <span className="muted">
             {files.length ? `${files.length} photo${files.length === 1 ? "" : "s"} selected` : "Drop phone or scanner photos here"}
           </span>
         </label>
+        {files.length ? (
+          <div className="row muted" style={{ fontSize: "0.8rem" }}>
+            {files.map((file) => <span key={`${file.name}:${file.size}`} className="badge plain">{file.name}</span>)}
+            <button className="btn-ghost" type="button" disabled={Boolean(upload)} onClick={() => setFiles([])}>Clear</button>
+          </div>
+        ) : null}
         <div className="row">
           <button className="btn" type="button" disabled={!files.length || Boolean(upload)} onClick={() => void submit()}>
             Upload and process
