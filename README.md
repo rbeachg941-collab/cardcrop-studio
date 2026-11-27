@@ -60,6 +60,24 @@ Open `/seller`. Without `ENGINE_API_KEY` the engine only answers loopback client
 Container: `docker build -f engine/Dockerfile -t cardcrop-engine .` (Python 3.12, Tesseract, data volume `/data`).
 Set `ENGINE_WORKERS=0` on the API and run `python -m cardengine.worker` separately to scale processing.
 
+### Vercel deployment
+
+The engine deploys as its own Vercel project with **Root Directory** set to `engine/`. `index.py` exports the FastAPI `app`, and `vercel.json` sets a 300 s function limit (the Hobby maximum).
+
+Set these on the engine project:
+
+| Variable | Value |
+| --- | --- |
+| `VERCEL_SUPPORT_LARGE_FUNCTIONS` | `1`. The runtime bundle is about 730 MB unzipped (OpenCV, ONNX Runtime, RapidOCR), above the 500 MB standard Python limit. |
+| `ENGINE_DATABASE_URL` | Neon Postgres connection string. SQLite is refused on Vercel because `/tmp` is not persistent. |
+| `BLOB_READ_WRITE_TOKEN` | Read-write token for a private Vercel Blob store. Originals go to `storage=blob` automatically. |
+| `ENGINE_API_KEY` | Same value as `ENGINE_API_KEY` on the Next.js app. |
+| `ENGINE_WORKERS` | `0` (default on Vercel). No background threads survive a request. |
+| `ENGINE_INLINE_BUDGET_S` | `200` (default on Vercel). `GET /v1/batches` and `GET /v1/batches/{id}` run queued jobs for up to this many seconds, so the studio's polling drives the queue. |
+| `EBAY_*` | Same as the local engine. |
+
+Point the Next.js app's `ENGINE_URL` at the engine's Vercel URL. The engine's built-in Real-ESRGAN step stays off (`ENGINE_UPSCALE_MIN_SIDE=0`); 4x upscales go through Runpod (`RUNPOD_*`). Tesseract is not available on Vercel, so OCR uses RapidOCR only.
+
 ### eBay setup
 
 1. In the eBay developer portal create a production (or sandbox, `EBAY_ENV=sandbox`) keyset and a RuName whose

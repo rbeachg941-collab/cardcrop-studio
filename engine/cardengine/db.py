@@ -21,7 +21,7 @@ from sqlalchemy import (
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, sessionmaker
 
-from .config import get_settings
+from .config import get_settings, on_vercel
 
 
 def utcnow() -> datetime:
@@ -181,6 +181,8 @@ def get_engine() -> Engine:
     if _engine is None:
         cfg = get_settings()
         url = _normalize_url(cfg.database_url)
+        if url.startswith("sqlite") and on_vercel():
+            raise RuntimeError("Vercel deployments need ENGINE_DATABASE_URL (Postgres); SQLite in /tmp is not persistent")
         if url.startswith("sqlite"):
             cfg.data_dir.mkdir(parents=True, exist_ok=True)
             _engine = create_engine(url, connect_args={"check_same_thread": False, "timeout": 30})

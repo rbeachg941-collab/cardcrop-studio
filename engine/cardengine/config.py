@@ -75,6 +75,9 @@ class Settings:
     s3_endpoint: str
     s3_region: str
     s3_prefix: str
+    blob_token: str
+    blob_access: str
+    inline_budget_s: int
     seg_model_path: Path
     upscale_model_path: Path
     upscale_min_side: int
@@ -86,24 +89,40 @@ class Settings:
     ebay: EbaySettings = field(repr=False)
 
 
+def on_vercel() -> bool:
+    return bool(_env("VERCEL"))
+
+
 def load_settings() -> Settings:
-    data_dir = Path(_env("ENGINE_DATA_DIR", str(ENGINE_ROOT / "data")))
+    data_dir = Path(_env("ENGINE_DATA_DIR", "/tmp/cardcrop-engine" if on_vercel() else str(ENGINE_ROOT / "data")))
     models = ENGINE_ROOT / "models"
     public_models = ENGINE_ROOT.parent / "public" / "models"
+    blob_token = _env("BLOB_READ_WRITE_TOKEN")
+    if _env("ENGINE_STORAGE"):
+        storage_backend = _env("ENGINE_STORAGE")
+    elif _env("ENGINE_S3_BUCKET"):
+        storage_backend = "s3"
+    elif blob_token:
+        storage_backend = "blob"
+    else:
+        storage_backend = "local"
     return Settings(
         database_url=_env("ENGINE_DATABASE_URL") or _env("DATABASE_URL") or f"sqlite:///{data_dir / 'engine.db'}",
         api_key=_env("ENGINE_API_KEY"),
         data_dir=data_dir,
-        storage_backend=_env("ENGINE_STORAGE", "s3" if _env("ENGINE_S3_BUCKET") else "local"),
+        storage_backend=storage_backend,
         s3_bucket=_env("ENGINE_S3_BUCKET"),
         s3_endpoint=_env("ENGINE_S3_ENDPOINT"),
         s3_region=_env("ENGINE_S3_REGION", "auto"),
         s3_prefix=_env("ENGINE_S3_PREFIX", "cardcrop"),
+        blob_token=blob_token,
+        blob_access=_env("ENGINE_BLOB_ACCESS", "private"),
+        inline_budget_s=_int("ENGINE_INLINE_BUDGET_S", 200 if on_vercel() else 0),
         seg_model_path=Path(_env("ENGINE_SEG_MODEL", str(models / "card-seg.onnx"))),
         upscale_model_path=Path(_env("ENGINE_UPSCALE_MODEL", str(public_models / "realesr-general-x4v3.onnx"))),
         upscale_min_side=_int("ENGINE_UPSCALE_MIN_SIDE", 0),
         ocr_engine=_env("ENGINE_OCR", "rapidocr"),
-        workers=_int("ENGINE_WORKERS", 2),
+        workers=_int("ENGINE_WORKERS", 0 if on_vercel() else 2),
         max_attempts=_int("ENGINE_MAX_ATTEMPTS", 3),
         lock_timeout_s=_int("ENGINE_LOCK_TIMEOUT_S", 600),
         max_upload_bytes=_int("ENGINE_MAX_UPLOAD_BYTES", 40 * 1024 * 1024),

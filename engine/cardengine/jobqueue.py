@@ -4,6 +4,7 @@ import logging
 import os
 import socket
 import threading
+import time
 import traceback
 from collections.abc import Callable
 from datetime import timedelta
@@ -127,6 +128,16 @@ def run_one(worker_id: str, handlers: dict[str, Handler]) -> bool:
         log.exception("job %s failed", job.id)
         fail(job, worker_id, f"{error}\n{traceback.format_exc(limit=6)}", permanent=False)
     return True
+
+
+def drain(handlers: dict[str, Handler], budget_s: float) -> int:
+    """Run queued jobs in the calling request until the queue empties or the time budget is spent."""
+    worker_id = f"inline:{os.getpid()}:{threading.get_ident()}"
+    deadline = time.monotonic() + budget_s
+    processed = 0
+    while time.monotonic() < deadline and run_one(worker_id, handlers):
+        processed += 1
+    return processed
 
 
 class WorkerPool:

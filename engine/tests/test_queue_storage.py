@@ -122,3 +122,66 @@ def test_originals_are_content_addressed_and_read_only(tmp_path):
 def test_rejects_non_images():
     with session_scope() as session, pytest.raises(ValueError):
         store_bytes(session, "original", b"%PDF-1.7 not an image")
+
+
+def test_drain_runs_queued_jobs_within_budget():
+    from cardengine.jobqueue import drain
+
+    ids = [enqueue("process", {"n": i}) for i in range(3)]
+    seen: list[int] = []
+
+    def handler(job, stage):
+        seen.append(job.id)
+        return {"ok": True}
+
+    assert drain({"process": handler}, budget_s=30) == 3
+    assert seen == ids
+    assert all(_job(i).status == "done" for i in ids)
+
+
+def test_drain_stops_when_budget_is_spent():
+    from cardengine.jobqueue import drain
+
+    for i in range(3):
+        enqueue("process", {"n": i})
+    assert drain({"process": lambda job, stage: None}, budget_s=0) == 0
+
+
+def test_blob_storage_round_trip_uses_store_host_and_bearer():
+    import httpx
+
+    from cardengine.storage import BlobStorage
+
+    token = "vercel_blob_rw_store123_secretpart"
+    objects: dict[str, bytes] = {}
+    calls: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        if request.method == "PUT":
+            objects[request.url.params["pathname"]] = request.content
+            return httpx.Response(200, json={"url": "x", "pathname": request.url.params["pathname"]})
+        key = request.url.path.lstrip("/")
+        if key not in objects:
+            return httpx.Response(404)
+        return httpx.Response(200, content=objects[key])
+
+    storage = BlobStorage(token, "private", client=httpx.Client(transport=httpx.MockTransport(handler)))
+    storage.put("originals/ab/abc.jpg", b"jpeg-bytes", "image/jpeg")
+    assert storage.exists("originals/ab/abc.jpg")
+    assert not storage.exists("originals/ab/missing.jpg")
+    assert storage.get("originals/ab/abc.jpg") == b"jpeg-bytes"
+
+    put = calls[0]
+    assert put.url.host == "vercel.com" and put.url.path == "/api/blob/"
+    assert put.headers["authorization"] == f"Bearer {token}"
+    assert put.headers["x-vercel-blob-access"] == "private"
+    assert put.headers["x-content-type"] == "image/jpeg"
+    assert calls[1].url.host == "store123.private.blob.vercel-storage.com"
+
+
+def test_blob_storage_rejects_non_blob_tokens():
+    from cardengine.storage import BlobStorage
+
+    with pytest.raises(ValueError):
+        BlobStorage("not-a-token")

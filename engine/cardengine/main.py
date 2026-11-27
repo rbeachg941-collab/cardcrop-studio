@@ -16,7 +16,7 @@ from .config import get_settings
 from .db import Asset, Batch, Comparable, InventoryItem, Job, Listing, session_scope, utcnow
 from .ebay.client import EbayError, EbayNotConfigured, EbayNotConnected, get_client
 from .handlers import HANDLERS, draft_listing
-from .jobqueue import WorkerPool, enqueue
+from .jobqueue import WorkerPool, drain, enqueue
 from .pipeline.ocr import available_engines
 from .pipeline.segment_yolo import get_segmenter, segmenter_status
 from .storage import load_bytes, store_bytes
@@ -264,8 +264,15 @@ async def add_photos(batch_id: str, files: list[UploadFile] = File(...)) -> dict
     return _ingest(batch_id, await _read_uploads(files, pairing), pairing)
 
 
+def _pump_inline() -> None:
+    cfg = get_settings()
+    if pool is None and cfg.inline_budget_s > 0:
+        drain(HANDLERS, cfg.inline_budget_s)
+
+
 @app.get("/v1/batches", dependencies=[Auth])
 def list_batches(limit: int = Query(25, le=100)) -> dict[str, Any]:
+    _pump_inline()
     with session_scope() as session:
         batches = session.scalars(select(Batch).order_by(Batch.created_at.desc()).limit(limit)).all()
         return {"batches": [batch_progress(session, b) for b in batches]}
@@ -273,6 +280,7 @@ def list_batches(limit: int = Query(25, le=100)) -> dict[str, Any]:
 
 @app.get("/v1/batches/{batch_id}", dependencies=[Auth])
 def get_batch(batch_id: str) -> dict[str, Any]:
+    _pump_inline()
     with session_scope() as session:
         batch = session.get(Batch, batch_id)
         if batch is None:

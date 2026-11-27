@@ -281,3 +281,24 @@ def test_reference_lists_ebay_condition_values():
     assert "PSA" in ref["graders"] and "BECKETT" not in ref["graders"]
     assert ref["grades"][0] == "10" and "Authentic" in ref["grades"]
     assert ref["card_conditions"][0] == {"value": "near_mint_or_better", "label": "Near Mint or Better"}
+
+
+def test_status_read_drains_queue_when_inline_budget_is_set(monkeypatch):
+    from cardengine import config, main
+    from cardengine.db import Job, session_scope
+    from cardengine.jobqueue import enqueue
+
+    monkeypatch.setenv("ENGINE_INLINE_BUDGET_S", "30")
+    config.reload_settings()
+    seen: list[int] = []
+    monkeypatch.setitem(main.HANDLERS, "comps", lambda job, stage: seen.append(job.id) or {"ok": True})
+    job_id = enqueue("comps", {})
+    try:
+        with TestClient(app) as api:
+            assert api.get("/v1/batches").status_code == 200
+        assert seen == [job_id]
+        with session_scope() as session:
+            assert session.get(Job, job_id).status == "done"
+    finally:
+        monkeypatch.delenv("ENGINE_INLINE_BUDGET_S")
+        config.reload_settings()

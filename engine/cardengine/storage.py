@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Protocol
 
 import cv2
+import httpx
 import numpy as np
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -94,6 +95,58 @@ class S3Storage:
             raise
 
 
+class BlobStorage:
+    """Vercel Blob over its REST API; the store id is the segment after `vercel_blob_rw_` in the token."""
+
+    API_URL = "https://vercel.com/api/blob/"
+    API_VERSION = "13"
+
+    def __init__(self, token: str, access: str = "private", client: httpx.Client | None = None) -> None:
+        parts = token.split("_")
+        if len(parts) < 5 or not token.startswith("vercel_blob_rw_"):
+            raise ValueError("BLOB_READ_WRITE_TOKEN is not a Vercel Blob read-write token")
+        if access not in {"private", "public"}:
+            raise ValueError("ENGINE_BLOB_ACCESS must be private or public")
+        self.token = token
+        self.store_id = parts[3]
+        self.access = access
+        self.client = client or httpx.Client(timeout=60)
+
+    def _url(self, key: str) -> str:
+        return f"https://{self.store_id}.{self.access}.blob.vercel-storage.com/{key}"
+
+    def _auth(self) -> dict[str, str]:
+        return {"authorization": f"Bearer {self.token}", "x-api-version": self.API_VERSION}
+
+    def put(self, key: str, data: bytes, content_type: str) -> None:
+        response = self.client.put(
+            self.API_URL,
+            params={"pathname": key},
+            content=data,
+            headers={
+                **self._auth(),
+                "x-vercel-blob-access": self.access,
+                "x-content-type": content_type,
+                "x-add-random-suffix": "0",
+                "x-allow-overwrite": "1",
+                "x-cache-control-max-age": "31536000",
+            },
+        )
+        response.raise_for_status()
+
+    def get(self, key: str) -> bytes:
+        response = self.client.get(self._url(key), headers=self._auth())
+        response.raise_for_status()
+        return response.content
+
+    def exists(self, key: str) -> bool:
+        response = self.client.head(self._url(key), headers=self._auth())
+        if response.status_code == 404:
+            return False
+        response.raise_for_status()
+        return True
+
+
 _backend: StorageBackend | None = None
 
 
@@ -101,7 +154,9 @@ def backend() -> StorageBackend:
     global _backend
     if _backend is None:
         cfg = get_settings()
-        if cfg.storage_backend == "s3":
+        if cfg.storage_backend == "blob":
+            _backend = BlobStorage(cfg.blob_token, cfg.blob_access)
+        elif cfg.storage_backend == "s3":
             if not cfg.s3_bucket:
                 raise RuntimeError("ENGINE_STORAGE=s3 requires ENGINE_S3_BUCKET")
             _backend = S3Storage(cfg.s3_bucket, cfg.s3_endpoint, cfg.s3_region, cfg.s3_prefix)
