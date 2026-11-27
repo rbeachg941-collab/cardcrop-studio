@@ -21,7 +21,7 @@ from .pipeline.ocr import available_engines
 from .pipeline.segment_yolo import get_segmenter, segmenter_status
 from .storage import load_bytes, store_bytes
 from .wrestling.listing import TITLE_LIMIT, ebay_condition
-from .wrestling.reference import GRADE_IDS, GRADERS, UNGRADED_CONDITIONS
+from .wrestling.reference import GRADE_IDS, GRADERS, UNGRADED_CONDITIONS, UNGRADED_LABELS
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 pool: WorkerPool | None = None
@@ -221,6 +221,16 @@ def _ingest(batch_id: str, payloads: list[tuple[str, bytes]], pairing: str) -> d
         batch = session.get(Batch, batch_id)
         assert batch is not None
         return {**batch_progress(session, batch), "job_ids": job_ids, "original_ids": asset_ids}
+
+
+@app.get("/v1/reference", dependencies=[Auth])
+def reference() -> dict[str, Any]:
+    return {
+        "title_limit": TITLE_LIMIT,
+        "graders": sorted(set(GRADERS) - {"BECKETT"}),
+        "grades": list(GRADE_IDS),
+        "card_conditions": [{"value": k, "label": UNGRADED_LABELS[k]} for k in UNGRADED_CONDITIONS],
+    }
 
 
 @app.post("/v1/batches", dependencies=[Auth])

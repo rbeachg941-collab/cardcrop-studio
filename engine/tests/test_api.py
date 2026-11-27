@@ -224,7 +224,10 @@ def test_photos_can_be_added_one_request_at_a_time():
         assert added["photos"] == 2 and len(added["job_ids"]) == 1
         assert api.post("/v1/batches/missing/photos", files=[("files", ("a.jpg", photo, "image/jpeg"))]).status_code == 404
         drain()
-        assert api.get(f"/v1/batches/{batch['id']}").json()["items"] == 1
+        detail = api.get(f"/v1/batches/{batch['id']}").json()
+        assert detail["items"] == 1
+        item = api.get(f"/v1/inventory/{detail['item_list'][0]['id']}").json()
+        assert "not configured" in item["comps_summary"]["skipped"]
 
 
 def test_publish_failure_is_recorded_and_not_retried(fake_ebay):
@@ -269,3 +272,12 @@ def test_health_reports_models_and_ocr():
     assert health["database"] == "sqlite"
     assert "rapidocr" in health["ocr_engines"]
     assert health["yolo_seg"]["path"] == "card-seg.onnx"
+
+
+def test_reference_lists_ebay_condition_values():
+    with TestClient(app) as api:
+        ref = api.get("/v1/reference").json()
+    assert ref["title_limit"] == 80
+    assert "PSA" in ref["graders"] and "BECKETT" not in ref["graders"]
+    assert ref["grades"][0] == "10" and "Authentic" in ref["grades"]
+    assert ref["card_conditions"][0] == {"value": "near_mint_or_better", "label": "Near Mint or Better"}

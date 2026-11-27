@@ -165,6 +165,14 @@ def handle_process(job: Job, stage: Stage) -> dict[str, Any]:
     return {"items": created, "timings_s": {k: round(v, 3) for k, v in timings.items()}}
 
 
+def _skip_comps(item_id: str, reason: str) -> dict[str, Any]:
+    with session_scope() as session:
+        item = session.get(InventoryItem, item_id)
+        if item is not None:
+            item.comps_summary = {"skipped": reason, "sold": None, "active": None, "suggested_price": None, "basis": None}
+    return {"skipped": reason}
+
+
 def handle_comps(job: Job, stage: Stage) -> dict[str, Any]:
     item_id = job.payload["item_id"]
     with session_scope() as session:
@@ -176,10 +184,10 @@ def handle_comps(job: Job, stage: Stage) -> dict[str, Any]:
 
     client = get_client()
     if not client.cfg.configured:
-        return {"skipped": "eBay credentials not configured"}
+        return _skip_comps(item_id, "eBay credentials are not configured on the engine (EBAY_CLIENT_ID, EBAY_CLIENT_SECRET)")
     queries = comps_mod.build_queries(values)
     if not queries:
-        return {"skipped": "wrestler not identified"}
+        return _skip_comps(item_id, "wrestler not identified; fill in the fields and refresh comps")
 
     stage("comps")
     found: list[dict[str, Any]] = []
