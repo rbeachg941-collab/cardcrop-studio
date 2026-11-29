@@ -34,6 +34,8 @@ export type EnhancementSettings = {
   contrastAmount: number;
   noiseReduction: boolean;
   noiseReductionStrength: number;
+  bilateral: boolean;
+  clahe: boolean;
   upscaling: boolean;
   upscaleFactor: 1 | 2 | 4;
   preserveHolographic: boolean;
@@ -59,6 +61,8 @@ export const defaultSettings: EnhancementSettings = {
   contrastAmount: 0.3,
   noiseReduction: true,
   noiseReductionStrength: 0.45,
+  bilateral: false,
+  clahe: false,
   upscaling: false,
   upscaleFactor: 2,
   preserveHolographic: true,

@@ -25,6 +25,8 @@ const BASE: EnhancementSettings = {
   contrastAmount: 0,
   noiseReduction: true,
   noiseReductionStrength: 0.25,
+  bilateral: false,
+  clahe: false,
   upscaling: true,
   upscaleFactor: 2,
   preserveHolographic: true,
