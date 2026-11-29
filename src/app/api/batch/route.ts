@@ -1,5 +1,5 @@
 import { isResponse, requireUser } from "@/lib/auth/require";
-import { databaseUrl, ensureSchema, getSql, writeAudit } from "@/lib/db";
+import { ensureSchema, getSql, writeAudit } from "@/lib/db";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -7,9 +7,6 @@ export const dynamic = "force-dynamic";
 export async function POST(request: Request) {
   const user = await requireUser();
   if (isResponse(user)) return user;
-  if (!databaseUrl()) {
-    return Response.json({ error: "DATABASE_URL is not set" }, { status: 503 });
-  }
   let body: { fileCount?: unknown; status?: unknown; metadata?: unknown };
   try {
     body = (await request.json()) as typeof body;
@@ -24,7 +21,7 @@ export async function POST(request: Request) {
   const id = crypto.randomUUID();
   try {
     await ensureSchema();
-    const sql = getSql();
+    const sql = await getSql();
     await sql`
       insert into batches (id, owner_id, file_count, status, metadata)
       values (${id}, ${user.id}, ${fileCount}, ${status}, ${JSON.stringify(body.metadata ?? {})}::jsonb)

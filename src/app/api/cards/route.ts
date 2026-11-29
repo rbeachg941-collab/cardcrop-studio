@@ -1,23 +1,15 @@
 import { isResponse, requireUser } from "@/lib/auth/require";
-import { databaseUrl, ensureSchema, getSql, writeAudit } from "@/lib/db";
+import { ensureSchema, getSql, writeAudit } from "@/lib/db";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-function unavailable() {
-  return Response.json(
-    { error: "DATABASE_URL is not set. Card library rows are stored in Neon Postgres." },
-    { status: 503 },
-  );
-}
-
 export async function GET() {
   const user = await requireUser();
   if (isResponse(user)) return user;
-  if (!databaseUrl()) return unavailable();
   try {
     await ensureSchema();
-    const sql = getSql();
+    const sql = await getSql();
     const rows = await sql`
       select id, owner_id, filename, player, set_name, manufacturer, year, number, parallel,
              side, workspace, width, height, output_width, output_height, blob_url, status, created_at
@@ -36,7 +28,6 @@ export async function GET() {
 export async function POST(request: Request) {
   const user = await requireUser();
   if (isResponse(user)) return user;
-  if (!databaseUrl()) return unavailable();
   let body: Record<string, unknown>;
   try {
     body = (await request.json()) as Record<string, unknown>;
@@ -50,7 +41,7 @@ export async function POST(request: Request) {
   const num = (key: string) => (typeof body[key] === "number" && Number.isFinite(body[key]) ? body[key] : null);
   try {
     await ensureSchema();
-    const sql = getSql();
+    const sql = await getSql();
     await sql`
       insert into cards (
         id, owner_id, filename, player, set_name, manufacturer, year, number, parallel, side,

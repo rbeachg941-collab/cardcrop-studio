@@ -17,6 +17,8 @@ import {
 import { getJson, postJson } from "@/lib/client/http";
 import { rememberCard } from "@/lib/client/memory";
 import { saveCardPng } from "@/lib/client/save";
+import { autoCropCard } from "@/lib/image/detect";
+import { upscaleCard } from "@/lib/image/upscale";
 import { runAdaptiveCardPipeline } from "@/lib/pipeline/adaptiveCardPipeline";
 import type { CardIdentity } from "@/lib/cards/types";
 
@@ -78,10 +80,11 @@ export function AutoEnhance() {
 
   async function enhance() {
     if (!working) return;
-    setBusy("Running the adaptive pipeline…");
+    setBusy("Running YOLO crop + adaptive pipeline…");
     setError("");
     try {
-      const result = await runAdaptiveCardPipeline(working.data, working.width, working.height, {
+      const cropped = await autoCropCard(working);
+      const result = await runAdaptiveCardPipeline(cropped.image.data, cropped.image.width, cropped.image.height, {
         mode: "adaptive",
         scale,
         maxLongEdge: 1800,
@@ -89,8 +92,24 @@ export function AutoEnhance() {
       const next = imageDataFromPixels(result.rgba, result.width, result.height);
       setWorking(next);
       setAudit(result.audit);
+      setNote(cropped.cropped ? `Crop engine ${cropped.engine ?? "contour"}` : "No crop needed");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Pipeline failed");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function localUpscale() {
+    if (!working) return;
+    setBusy("Real-ESRGAN (ONNX)…");
+    setError("");
+    try {
+      const result = await upscaleCard(working, 2);
+      setWorking(result.image);
+      setNote(`Local ${result.method} via ${result.model}`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Upscale failed");
     } finally {
       setBusy("");
     }
@@ -299,6 +318,7 @@ export function AutoEnhance() {
           <div className="row" style={{ marginTop: "0.8rem" }}>
             <button className="btn" type="button" disabled={!working || !!busy} onClick={() => void enhance()}>Enhance</button>
             <button className="btn-ghost" type="button" disabled={!working || !!busy} onClick={() => void readCard()}>Read card</button>
+            <button className="btn-ghost" type="button" disabled={!working || !!busy} onClick={() => void localUpscale()}>Real-ESRGAN</button>
             <button className="btn-ghost" type="button" disabled={!working || !!busy} onClick={() => void upscale()}>Replicate 2×</button>
             <button className="btn-ghost" type="button" disabled={!working || !!busy} onClick={() => void runpodUpscale()}>Runpod GPU {runpodScale}×</button>
             <select
