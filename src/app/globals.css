@@ -210,6 +210,38 @@ textarea { min-height: 7rem; resize: vertical; }
 .badge.fail { background: var(--danger); color: var(--ink); border-color: transparent; }
 .confidence { font-size: 0.7rem; font-weight: 650; }
 
+.info-box {
+  border: 1px solid var(--line);
+  border-radius: 0.9rem;
+  padding: 0.9rem 1rem;
+  background: #10150c;
+  margin: 0.9rem 0;
+  display: grid;
+  gap: 0.45rem;
+}
+.info-box p { margin: 0; }
+.info-box ol { margin: 0; padding-left: 1.2rem; display: grid; gap: 0.2rem; }
+
+.status {
+  display: inline-block;
+  border-radius: 999px;
+  padding: 0.12rem 0.6rem;
+  font-size: 0.72rem;
+  font-weight: 650;
+  text-transform: capitalize;
+  border: 1px solid var(--line);
+  color: var(--cream-dim);
+  white-space: nowrap;
+}
+.status.processing { background: var(--gold); color: var(--ink); border-color: transparent; }
+.status.completed { background: var(--chart); color: var(--ink); border-color: transparent; }
+.status.error { background: var(--danger); color: var(--ink); border-color: transparent; }
+
+.batch-cards { display: flex; flex-wrap: wrap; gap: 0.6rem; }
+.batch-card { width: 116px; display: grid; gap: 0.3rem; font-size: 0.72rem; }
+.batch-card img { display: block; width: 100%; border-radius: 0.35rem; background: #10150c; }
+.batch-card span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 .table tr.clickable { cursor: pointer; }
 .table tr.clickable:hover { background: var(--panel-2); }
 .table td { vertical-align: middle; }
