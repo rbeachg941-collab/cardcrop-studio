@@ -5,6 +5,7 @@ import { neonAuthConfigured } from "@/lib/auth/neon";
 import { passwordConfigured } from "@/lib/auth/password";
 import { envSet, inferenceEndpoint } from "@/lib/server/config";
 import { endpointHealth, runpodConfig } from "@/lib/runpod";
+import { engineConfig, engineHealth } from "@/lib/engine";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -30,6 +31,7 @@ export async function GET() {
     xai: envSet("XAI_API_KEY") ? "connected" : "disconnected",
     replicate: envSet("REPLICATE_API_TOKEN") ? "connected" : "disconnected",
     runpod: "disconnected",
+    engine: "disconnected",
     blob: blobConfigured() ? "connected" : "disconnected",
     neon: "disconnected",
     restoration: inferenceEndpoint("health") ? "connected" : "disconnected",
@@ -43,6 +45,13 @@ export async function GET() {
 
   const runpod = runpodConfig();
   if (runpod) statuses.runpod = (await endpointHealth(runpod)) ? "connected" : "error";
+
+  try {
+    const engine = engineConfig();
+    if (engine) statuses.engine = (await engineHealth(engine)) ? "connected" : "error";
+  } catch {
+    statuses.engine = "error";
+  }
 
   try {
     const sql = await getSql();

@@ -30,6 +30,12 @@ export const WORKSPACES = [
     detail: "Generate or edit with xAI or Replicate, then fit the result to a trading card.",
   },
   {
+    href: "/seller",
+    label: "Seller Studio",
+    kicker: "Sell",
+    detail: "Batch photos to the engine queue, review OCR, QC, and comps, then publish to eBay.",
+  },
+  {
     href: "/assistant",
     label: "Card Assistant",
     kicker: "Ask",

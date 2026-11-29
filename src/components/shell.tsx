@@ -34,7 +34,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           <span>
             <strong className="display" style={{ fontSize: "1.35rem" }}>CardCrop Studio</strong>
             <span className="muted" style={{ display: "block", fontSize: "0.78rem" }}>
-              Six workspaces, one 5:7 card
+              Seven workspaces, one 5:7 card
             </span>
           </span>
         </Link>

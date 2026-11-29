@@ -61,6 +61,8 @@ export const config = {
     "/create/:path*",
     "/assistant",
     "/assistant/:path*",
+    "/seller",
+    "/seller/:path*",
     "/api/cards",
     "/api/cards/:path*",
     "/api/blob",
@@ -77,5 +79,6 @@ export const config = {
     "/api/images",
     "/api/runpod",
     "/api/runpod/:path*",
+    "/api/engine/:path*",
   ],
 };

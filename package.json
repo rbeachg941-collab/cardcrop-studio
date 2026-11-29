@@ -26,6 +26,8 @@
     "tesseract.js": "^5.1.1"
   },
   "devDependencies": {
+    "@emnapi/core": "2.0.0-beta.2",
+    "@emnapi/runtime": "1.11.3",
     "@tailwindcss/postcss": "^4.1.11",
     "@types/node": "^24.0.0",
     "@types/react": "^19.2.0",
