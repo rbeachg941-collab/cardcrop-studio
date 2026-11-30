@@ -1899,7 +1899,11 @@ def selftest() -> dict[str, Any]:
     weights = np.where(signs > 0, w_plus, 1 - w_plus)
     a = float(weights @ v)
     assert abs(a - 25519 / 375000) < 1e-9 and abs(float(np.sum(signs * v)) / float(np.sum((2 * weights - 1) * v)) - 3.0) < 1e-9
-    assert abs(math.log2(b_ref / c_ref) - 1.324072264440) < 1e-9
+    # w_+/(1-w_+) = exp(ln2/tau) = B/C at the balance point, so tau* = ln2/ln(B/C); log2(B/C) is 1/tau*.
+    tau_star = math.log(2) / math.log(b_ref / c_ref)
+    w_star, _ = softmax_weights(tau_star)
+    assert abs(tau_star - 0.755245787452) < 1e-9 and abs((1 - w_star) * b_ref - w_star * c_ref) < 1e-12
+    assert abs(1 / tau_star - 1.324072264440) < 1e-9
     results["spectral_softmax_identities"] = True
 
     names = [Path(n) for n in ("a_front.jpg", "a_back.jpg", "IMG_1.jpg", "IMG_2.jpg", "solo_front.jpg")]
