@@ -6,7 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 export function ResetPasswordPanel() {
   const router = useRouter();
   const search = useSearchParams();
-  // The emailed link carries the one-time token in the URL; the auth service adds ?error= when it rejects the link.
+  // The emailed link carries the one-time token in the URL. A ?error= param, if present, also means the link is unusable.
   const token = search.get("token") ?? "";
   const linkError = search.get("error");
   const [password, setPassword] = useState("");
