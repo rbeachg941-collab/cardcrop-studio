@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { withSentryConfig } from "@sentry/nextjs/config";
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
@@ -27,4 +28,21 @@ const nextConfig: NextConfig = {
   ],
 };
 
-export default nextConfig;
+const hasSentryAuthToken = Boolean(process.env.SENTRY_AUTH_TOKEN);
+
+export default withSentryConfig(nextConfig, {
+  org: "blake-medical",
+  project: "cardcrop-studio",
+  // Source map upload needs the token; without it the build still succeeds, just without uploads.
+  authToken: process.env.SENTRY_AUTH_TOKEN,
+  // Keep local builds quiet; show the plugin's output in CI logs.
+  silent: !process.env.CI,
+  // Upload a broader set of client assets so production stack frames resolve to app source.
+  widenClientFileUpload: true,
+  sourcemaps: {
+    // Skip upload when the token is missing so local/preview builds stay clean.
+    disable: hasSentryAuthToken ? false : "disable-upload",
+    // Do not leave client maps in the deployable build after a successful upload.
+    deleteSourcemapsAfterUpload: true,
+  },
+});

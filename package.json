@@ -17,6 +17,7 @@
     "@electric-sql/pglite": "^0.5.4",
     "@neondatabase/auth": "0.7.0-beta",
     "@neondatabase/serverless": "^1.0.2",
+    "@sentry/nextjs": "^11.21.0",
     "@vercel/blob": "^2.0.0",
     "jszip": "^3.10.1",
     "next": "16.4.6",
