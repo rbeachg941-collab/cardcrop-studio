@@ -15,6 +15,8 @@
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.5.4",
+    "@neon/config": "^1.14.13",
+    "@neon/env": "^2.1.16",
     "@neondatabase/auth": "0.7.0-beta",
     "@neondatabase/serverless": "^1.0.2",
     "@vercel/blob": "^2.0.0",
