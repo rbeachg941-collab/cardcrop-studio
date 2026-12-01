@@ -77,12 +77,14 @@ export function LoginPanel() {
       const client = createAuthClient();
       const result = await client.requestPasswordReset({
         email: email.trim(),
+        // Build from the current origin so the emailed link returns to the same deployment (preview, prod or local).
         redirectTo: `${window.location.origin}/reset-password`,
       });
       if (result.error) {
         setError(result.error.message || "Could not send reset email");
         return;
       }
+      // Same message whether or not the account exists, so the form cannot be used to probe for emails.
       setNotice("If that email has an account, a reset link is on its way.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not send reset email");

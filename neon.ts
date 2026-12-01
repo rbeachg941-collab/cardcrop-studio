@@ -10,7 +10,8 @@ export default defineConfig({
       return {};
     }
     if (!branch.exists) {
-      // New non-default branches: auto-expire
+      // Only brand-new non-default branches get a TTL: the default branch must never expire,
+      // and existing branches keep whatever lifetime they already have.
       // Run `neon checkout <name>` to create a new branch with these settings
       return { ttl: "7d" };
     }
