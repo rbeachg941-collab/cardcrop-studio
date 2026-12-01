@@ -16,6 +16,7 @@ export function LoginPanel() {
   const [neonPassword, setNeonPassword] = useState("");
   const [name, setName] = useState("");
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -63,10 +64,40 @@ export function LoginPanel() {
     }
   }
 
+  async function forgotPassword() {
+    if (!email.trim()) {
+      setError("Enter your email first, then choose Forgot password.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const { createAuthClient } = await import("@neondatabase/auth/next");
+      const client = createAuthClient();
+      const result = await client.requestPasswordReset({
+        email: email.trim(),
+        // Build from the current origin so the emailed link returns to the same deployment (preview, prod or local).
+        redirectTo: `${window.location.origin}/reset-password`,
+      });
+      if (result.error) {
+        setError(result.error.message || "Could not send reset email");
+        return;
+      }
+      // Same message whether or not the account exists, so the form cannot be used to probe for emails.
+      setNotice("If that email has an account, a reset link is on its way.");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not send reset email");
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="main" style={{ width: "min(720px, calc(100% - 2rem))" }}>
       <h1 style={{ fontSize: "3rem", margin: "0.2rem 0 0.4rem" }}>CardCrop Studio</h1>
       {error ? <p className="error">{error}</p> : null}
+      {notice ? <p>{notice}</p> : null}
       {options && !options.password && !options.neon ? (
         <p className="error">Sign-in is not available right now.</p>
       ) : null}
@@ -115,6 +146,9 @@ export function LoginPanel() {
             </button>
             <button className="btn-ghost" type="button" disabled={busy} onClick={() => neonAuth("sign-up")}>
               Create account
+            </button>
+            <button className="btn-ghost" type="button" disabled={busy} onClick={forgotPassword}>
+              Forgot password
             </button>
           </div>
         </div>
