@@ -19,9 +19,8 @@ Built specifically for Ricoh (Fujitsu) fi-8170 duplex sheet-fed card scans:
 from __future__ import annotations
 
 import argparse
-from pathlib import Path
-from typing import Dict, List, Optional, Tuple
 import zipfile
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -88,7 +87,7 @@ def trim_fi8170_roller_and_deskew(bgr: np.ndarray) -> np.ndarray:
 
 def _detect_vertical_streak_cols(
     gray: np.ndarray,
-    scales: Tuple[int, ...] = (3, 6, 10),
+    scales: tuple[int, ...] = (3, 6, 10),
     min_consistency: float = 0.56,
     min_median_delta: float = 4.0,
 ) -> np.ndarray:
@@ -122,7 +121,7 @@ def _detect_vertical_streak_cols(
 
 
 def calibrate_fi8170_sensor_columns(
-    images: List[np.ndarray],
+    images: list[np.ndarray],
     target_width: int = 1000,
 ) -> np.ndarray:
     """Cross-batch CIS dust calibration across cards scanned on the same sensor.
@@ -162,7 +161,7 @@ def calibrate_fi8170_sensor_columns(
 
 def remove_fi8170_cis_streaks(
     bgr: np.ndarray,
-    batch_sensor_mask: Optional[np.ndarray] = None,
+    batch_sensor_mask: np.ndarray | None = None,
 ) -> np.ndarray:
     """Remove Ricoh fi-8170 vertical CIS dust streaks via multi-scale inpainting."""
     h, w = bgr.shape[:2]
@@ -271,9 +270,9 @@ def _sensor_side(path: Path) -> str:
 def process_folder(
     input_dir: Path,
     output_dir: Path,
-    zip_path: Optional[Path] = None,
+    zip_path: Path | None = None,
     allow_upscale: bool = True,
-) -> List[Path]:
+) -> list[Path]:
     full_dir = output_dir / "01_Restored_Full"
     ebay_dir = output_dir / "02_eBay_1600x1600"
     full_dir.mkdir(parents=True, exist_ok=True)
@@ -285,8 +284,8 @@ def process_folder(
     )
 
     # Pass 1: Load and trim roller margins, grouped by fi-8170 CIS side (F vs B)
-    staged: List[Tuple[Path, str, np.ndarray]] = []
-    by_side: Dict[str, List[np.ndarray]] = {"F": [], "B": [], "OTHER": []}
+    staged: list[tuple[Path, str, np.ndarray]] = []
+    by_side: dict[str, list[np.ndarray]] = {"F": [], "B": [], "OTHER": []}
     for src in files:
         bgr = cv2.imread(str(src))
         if bgr is None:
@@ -303,7 +302,7 @@ def process_folder(
     }
 
     # Pass 3: De-streak, restore tone/clarity, and export
-    outputs: List[Path] = []
+    outputs: list[Path] = []
     for src, side, trimmed in staged:
         destreaked = remove_fi8170_cis_streaks(trimmed, sensor_masks.get(side))
         restored = restore_tone_and_clarity(destreaked, allow_upscale=allow_upscale)
