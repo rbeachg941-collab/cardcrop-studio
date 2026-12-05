@@ -131,9 +131,7 @@ def test_remove_streaks_inpaints_detected_column():
     card[:, 90] = (220, 220, 220)
     cleaned = bcr.remove_fi8170_cis_streaks(card)
     # Bright streak column should move closer to neighbors.
-    assert abs(int(cleaned[:, 90].mean()) - int(cleaned[:, 88].mean())) < abs(
-        int(card[:, 90].mean()) - int(card[:, 88].mean())
-    )
+    assert abs(int(cleaned[:, 90].mean()) - int(cleaned[:, 88].mean())) < abs(int(card[:, 90].mean()) - int(card[:, 88].mean()))
 
 
 def test_restore_skips_upscale_when_already_large():

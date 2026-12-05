@@ -109,13 +109,8 @@ def _detect_vertical_streak_cols(
         pos_frac = np.mean(res > 2.2, axis=0)
         neg_frac = np.mean(res < -2.2, axis=0)
 
-        hits = (
-            ((med >= min_median_delta) & (pos_frac >= min_consistency))
-            | ((med <= -min_median_delta) & (neg_frac >= min_consistency))
-        )
-        streak_cols[margin : w - margin] = np.where(
-            hits, 255, streak_cols[margin : w - margin]
-        )
+        hits = ((med >= min_median_delta) & (pos_frac >= min_consistency)) | ((med <= -min_median_delta) & (neg_frac >= min_consistency))
+        streak_cols[margin : w - margin] = np.where(hits, 255, streak_cols[margin : w - margin])
 
     return streak_cols
 
@@ -218,9 +213,7 @@ def restore_tone_and_clarity(
         # deepen milky CIS blacks without crushing dark foil/serials (e.g. 10/99).
         lo_eff = min(lo, 28.0)
         hi = max(float(np.percentile(l_f, 99.8)), 245.0)
-        l_base = np.clip(
-            (l_f - lo_eff) * (255.0 / max(1.0, hi - lo_eff)), 0, 255
-        ).astype(np.uint8)
+        l_base = np.clip((l_f - lo_eff) * (255.0 / max(1.0, hi - lo_eff)), 0, 255).astype(np.uint8)
         clahe = cv2.createCLAHE(clipLimit=1.3, tileGridSize=(8, 8))
         l_final = cv2.addWeighted(l_base, 0.74, clahe.apply(l_base), 0.26, 0)
 
@@ -279,9 +272,7 @@ def process_folder(
     ebay_dir.mkdir(parents=True, exist_ok=True)
 
     exts = {".jpg", ".jpeg", ".png", ".webp", ".tif", ".tiff", ".bmp"}
-    files = sorted(
-        p for p in input_dir.iterdir() if p.is_file() and p.suffix.lower() in exts
-    )
+    files = sorted(p for p in input_dir.iterdir() if p.is_file() and p.suffix.lower() in exts)
 
     # Pass 1: Load and trim roller margins, grouped by fi-8170 CIS side (F vs B)
     staged: list[tuple[Path, str, np.ndarray]] = []
@@ -296,10 +287,7 @@ def process_folder(
         by_side[side].append(trimmed)
 
     # Pass 2: Calibrate persistent CIS dust columns per sensor side
-    sensor_masks = {
-        side: calibrate_fi8170_sensor_columns(imgs)
-        for side, imgs in by_side.items()
-    }
+    sensor_masks = {side: calibrate_fi8170_sensor_columns(imgs) for side, imgs in by_side.items()}
 
     # Pass 3: De-streak, restore tone/clarity, and export
     outputs: list[Path] = []
@@ -324,9 +312,7 @@ def process_folder(
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(
-        description="Batch restore Ricoh fi-8170 duplex trading-card scans for eBay."
-    )
+    parser = argparse.ArgumentParser(description="Batch restore Ricoh fi-8170 duplex trading-card scans for eBay.")
     parser.add_argument("input_dir", type=Path, help="Folder of fi-8170 card scans")
     parser.add_argument("output_dir", type=Path, help="Output folder")
     parser.add_argument("--zip", dest="zip_path", type=Path, default=None)
