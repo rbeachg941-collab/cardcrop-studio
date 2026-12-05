@@ -60,6 +60,18 @@ Open `/seller`. Without `ENGINE_API_KEY` the engine only answers loopback client
 Container: `docker build -f engine/Dockerfile -t cardcrop-engine .` (Python 3.12, Tesseract, data volume `/data`).
 Set `ENGINE_WORKERS=0` on the API and run `python -m cardengine.worker` separately to scale processing.
 
+### Ricoh fi-8170 batch restore (CLI)
+
+Offline duplex sheet-feed cleanup lives in `engine/batch_card_restore.py`. It strips uniform black roller margins without clipping dark card borders, deskews slight feed tilt, removes vertical CIS dust streaks (cross-batch F/B calibration + multi-scale per card), applies highlight-safe LAB tone recovery, optionally 2× Lanczos-upscales when `max(h,w) < 1600`, and writes full-bleed plus eBay 1600×1600 squares.
+
+```bash
+python3 engine/batch_card_restore.py /path/to/fi8170_scans /path/to/output
+python3 engine/batch_card_restore.py scans/ out/ --zip out/restored.zip --no-upscale
+cd engine && python -m pytest tests/test_batch_card_restore.py -q
+```
+
+Name duplex sides `*F` / `*B` (or `*-F-topaz*` / `*-B-topaz*`) so front and back CIS strips calibrate separately.
+
 ### Vercel deployment
 
 The engine deploys as its own Vercel project with **Root Directory** set to `engine/`. `index.py` exports the FastAPI `app`, and `vercel.json` sets a 300 s function limit (the Hobby maximum).
